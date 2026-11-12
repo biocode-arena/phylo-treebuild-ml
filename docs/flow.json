@@ -1,0 +1,606 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "treebuild-ml 0.1.0",
+  "category": "phylo",
+  "source": {
+    "files": [
+      "build.sh",
+      "devtools/checklnl.py",
+      "devtools/rf.py",
+      "devtools/sim.py",
+      "run.sh",
+      "src/main.cpp",
+      "src/model.h"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-11"
+  },
+  "inputs": [
+    {
+      "id": "alignment",
+      "label": "Alignment",
+      "format": "FASTA",
+      "read": true
+    }
+  ],
+  "outputs": [
+    {
+      "id": "tree",
+      "label": "Inferred tree",
+      "format": "Newick"
+    }
+  ],
+  "stages": [
+    {
+      "id": "read",
+      "title": "Read the alignment",
+      "detail": "Read FASTA names and residues; with 1–3 taxa, write a star with branch lengths 0.1 and return.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [
+        "alignment"
+      ],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            45,
+            69
+          ],
+          "snippet": "FILE* f = fopen(fn, \"r\");"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            761,
+            769
+          ],
+          "snippet": "o += names[i] + \":0.1\";"
+        },
+        {
+          "file": "run.sh",
+          "lines": [
+            15,
+            15
+          ],
+          "snippet": "exec \"$BIN\" \"$1\" \"$2\" \"${3:-8}\""
+        }
+      ]
+    },
+    {
+      "id": "patterns",
+      "title": "Encode and collapse columns",
+      "detail": "Detect DNA or protein from up to 200 taxa; encode state sets and count identical column patterns.",
+      "methods": [],
+      "condition": "If ≥4 taxa",
+      "drops": "all-missing columns",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            81,
+            86
+          ],
+          "snippet": "isDNA = tot == 0 || acgt > 0.9 * tot;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            108,
+            123
+          ],
+          "snippet": "else weight[it->second] += 1;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            114,
+            120
+          ],
+          "snippet": "if (allmissing) continue;"
+        }
+      ]
+    },
+    {
+      "id": "start",
+      "title": "Build a parsimony tree",
+      "detail": "Shuffle taxa (seed 12345); insert at the least-incompatible edge using unweighted selected patterns.",
+      "methods": [
+        "starting_tree/parsimony_based/stepwise_addition_parsimony"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            149,
+            155
+          ],
+          "snippet": "if (k >= 2) sites.push_back(p);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            176,
+            189
+          ],
+          "snippet": "c += __builtin_popcountll(~any);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            239,
+            259
+          ],
+          "snippet": "int c = cost(tmp.data(), &tipv[(size_t)t * VW]);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            780,
+            780
+          ],
+          "snippet": "else parsimonyStart(getenv(\"TB_SEED\") ? atoi(getenv(\"TB_SEED\")) : 12345);"
+        }
+      ]
+    },
+    {
+      "id": "dna",
+      "title": "Set the DNA model",
+      "detail": "Use GTR with counted base frequencies and one pseudocount per base.",
+      "methods": [
+        "substitution_model/nucleotide_model/general_time_reversible",
+        "substitution_model/state_frequencies/state_frequency_estimation"
+      ],
+      "condition": "If DNA",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            784,
+            795
+          ],
+          "snippet": "vector<double> cnt(4, 1.0);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            789,
+            795
+          ],
+          "snippet": "cnt[s] += weight[p] / k;"
+        },
+        {
+          "file": "src/model.h",
+          "lines": [
+            123,
+            130
+          ],
+          "snippet": "Q[i * S + j] = exch[i * S + j] * pi[j];"
+        }
+      ]
+    },
+    {
+      "id": "protein",
+      "title": "Set the protein model",
+      "detail": "Use fixed empirical rates and frequencies for 20 amino acids.",
+      "methods": [
+        "substitution_model/amino_acid_model/empirical_amino_acid_matrix"
+      ],
+      "condition": "If protein",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            797,
+            801
+          ],
+          "snippet": "model.pi[s] = LG_FREQ[s] / tot;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            801,
+            801
+          ],
+          "snippet": "model.exch[i * 20 + j] = model.exch[j * 20 + i] = LG_EXCH[k++];"
+        }
+      ]
+    },
+    {
+      "id": "rates",
+      "title": "Discretize site rates",
+      "detail": "Use 4 equal-probability gamma categories with conditional mean rates; start shape at 0.8.",
+      "methods": [
+        "rate_heterogeneity/parametric_rate_distribution/discrete_gamma"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            35,
+            35
+          ],
+          "snippet": "static int ntax, S, npat, NCAT = 4, ncodes;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            803,
+            804
+          ],
+          "snippet": "model.alpha = 0.8;"
+        },
+        {
+          "file": "src/model.h",
+          "lines": [
+            97,
+            110
+          ],
+          "snippet": "r[i] = (P1[i + 1] - P1[i]) * k;"
+        }
+      ]
+    },
+    {
+      "id": "likelihood",
+      "title": "Evaluate tree likelihood",
+      "detail": "Prune state likelihoods; average over 4 rates and sum log-likelihoods weighted by pattern counts.",
+      "methods": [
+        "likelihood_evaluation/exact_evaluation/felsenstein_pruning"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            413,
+            420
+          ],
+          "snippet": "orient(c1, x); orient(c2, x);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            375,
+            387
+          ],
+          "snippet": "float v = va[i] * vb[i]; o[c * SS + i] = v;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            453,
+            456
+          ],
+          "snippet": "total += weight[p] * (log(site) - sc * LOG_SCALE);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            815,
+            815
+          ],
+          "snippet": "double lnl = fullLnL();"
+        }
+      ]
+    },
+    {
+      "id": "branches",
+      "title": "Fit branch lengths",
+      "detail": "Run 2 branch sweeps using safeguarded Newton steps; bound lengths to 1e-6–20, with 8 steps per edge.",
+      "methods": [
+        "parameter_optimisation/univariate_search/newton_raphson"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            135,
+            135
+          ],
+          "snippet": "static const double MINBL = 1e-6, MAXBL = 20.0;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            530,
+            541
+          ],
+          "snippet": "if (d2 < 0) nt = t - d1 / d2;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            562,
+            568
+          ],
+          "snippet": "static double optimizeAllBranches(int passes, int maxit = 8) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            817,
+            817
+          ],
+          "snippet": "lnl = optimizeAllBranches(2);"
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "title": "Alternate parameter fits",
+      "detail": "Brent-fit gamma shape and 5 DNA rates in log space, then sweep branches; stop early on small gain.",
+      "methods": [
+        "parameter_optimisation/univariate_search/brent_search",
+        "parameter_optimisation/schedule/alternating_rounds"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            599,
+            609
+          ],
+          "snippet": "brent(fa, log(0.02), log(100.0), log(model.alpha), 1e-3, 20);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            605,
+            609
+          ],
+          "snippet": "brent(fr, log(0.01), log(200.0), log(model.exch[i * 4 + j]), 1e-3, 20);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            819,
+            823
+          ],
+          "snippet": "lnl = optimizeAllBranches(1);"
+        }
+      ]
+    },
+    {
+      "id": "screen",
+      "title": "Screen and refit local moves",
+      "detail": "Score fixed-length SPR moves at radius 3–5; refit 3 edges for up to 5 candidates within 5 log units.",
+      "methods": [
+        "likelihood_evaluation/approximate_evaluation/local_move_scoring"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            625,
+            627
+          ],
+          "snippet": "static int TOPK = 5;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            635,
+            643
+          ],
+          "snippet": "computeView(scratch, scratchSc, from, t * 0.5, y, t * 0.5);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            681,
+            689
+          ],
+          "snippet": "if (c.lnl < L0 - THOROUGH_DELTA) break;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            686,
+            688
+          ],
+          "snippet": "optimizeEdge(p, y, 6);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            831,
+            832
+          ],
+          "snippet": "int radius = cost > 8e9 ? 3 : (cost > 3e9 ? 4 : 5);"
+        }
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Accept improving regrafts",
+      "detail": "Per subtree, accept first gain >0.001; after each round, sweep branches and periodically refit the model.",
+      "methods": [
+        "topology_search/local_rearrangement/spr_hill_climbing"
+      ],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            689,
+            695
+          ],
+          "snippet": "if (nl > L0 + 1e-3) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            723,
+            729
+          ],
+          "snippet": "trySPR(p, s, radius, curLnL);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            835,
+            841
+          ],
+          "snippet": "cur = optimizeAllBranches(1, 5);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            840,
+            841
+          ],
+          "snippet": "if (round <= 2 || round % 3 == 0) { cur = optimizeModel(1); }"
+        }
+      ]
+    },
+    {
+      "id": "refine",
+      "title": "Refine the final parameters",
+      "detail": "Run up to 2 model rounds while time remains, then 2 branch sweeps with 10 iterations per edge.",
+      "methods": [],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            597,
+            599
+          ],
+          "snippet": "for (int r = 0; r < rounds && !timeUp(); r++) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            843,
+            844
+          ],
+          "snippet": "cur = optimizeModel(2);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            844,
+            844
+          ],
+          "snippet": "cur = optimizeAllBranches(2, 10);"
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Write the inferred tree",
+      "detail": "Write an unrooted Newick tree with all taxon names and branch lengths to 8 decimal places.",
+      "methods": [],
+      "condition": "If ≥4 taxa",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            736,
+            750
+          ],
+          "snippet": "snprintf(buf, sizeof buf, \":%.8f\", getLen(x, from));"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            857,
+            870
+          ],
+          "snippet": "writeNewick(nb[r][k], r, out);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            868,
+            871
+          ],
+          "snippet": "FILE* f = fopen(argv[2], \"w\");"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "read"
+    ],
+    [
+      "patterns"
+    ],
+    [
+      "start"
+    ],
+    [
+      "dna",
+      "protein"
+    ],
+    [
+      "rates"
+    ],
+    [
+      "likelihood"
+    ],
+    [
+      "branches"
+    ],
+    [
+      "model"
+    ],
+    [
+      "screen"
+    ],
+    [
+      "search"
+    ],
+    [
+      "refine"
+    ],
+    [
+      "write"
+    ]
+  ],
+  "loops": [
+    {
+      "first_row": 7,
+      "last_row": 7,
+      "label": "Up to 3 rounds; stop on small gain"
+    },
+    {
+      "first_row": 8,
+      "last_row": 9,
+      "label": "Up to 15 rounds; gain/time stop"
+    }
+  ],
+  "bypass": []
+}

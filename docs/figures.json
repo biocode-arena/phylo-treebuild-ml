@@ -1,0 +1,27 @@
+{
+  "flow_has_accent_key": false,
+  "flow_stage_count": 13,
+  "flow_stage_titles": [
+    "Read the alignment",
+    "Encode and collapse columns",
+    "Build a parsimony tree",
+    "Set the DNA model",
+    "Set the protein model",
+    "Discretize site rates",
+    "Evaluate tree likelihood",
+    "Fit branch lengths",
+    "Alternate parameter fits",
+    "Screen and refit local moves",
+    "Accept improving regrafts",
+    "Refine the final parameters",
+    "Write the inferred tree"
+  ],
+  "tool": "treebuild-ml 0.1.0",
+  "category": "phylo",
+  "ontology_task": "phylo",
+  "feed_date": "2026-11-11",
+  "ontology_row_count": 24,
+  "tool_method_count": 11,
+  "ontology_outside_count": 0,
+  "ontology_alt": "treebuild-ml ranks 8 of 24 in phylo (Combined 76.1, SOTA baseline 82.4). It uses 11 ontology methods; 0 are outside the reference library."
+}
