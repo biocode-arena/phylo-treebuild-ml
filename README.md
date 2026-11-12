@@ -22,16 +22,12 @@ Rank 8 of 24 in the phylo Software Ranking, feed of 2026-11-11.
 
 *Figure 1. How treebuild-ml 0.1.0 works. Steps of the default run in the benchmark, summarised by an LLM from the benchmarked source, each anchored to code lines. Tags name the ontology slot.*
 
-The program reads FASTA, detects DNA or protein, treats gaps and unknown characters as missing data, and compresses identical columns into weighted site patterns.
-The starting tree comes from randomized stepwise-addition Fitch parsimony on bit-packed state sets, using informative patterns, or all patterns when none are informative, with taxon insertion scored in parallel by OpenMP.
-DNA uses GTR with empirical base frequencies and five exchangeabilities fitted by Brent search.
-Protein uses the LG matrix and LG frequencies.
-Both use four discrete gamma categories with the shape fitted by Brent search.
-Likelihood uses Felsenstein pruning with one conditional vector per inner node, single precision with per-pattern scaling, lazy re-orientation of vectors, and OpenMP over patterns.
-Branch lengths use safeguarded Newton-Raphson on a precomputed eigenbasis sum table.
-The search is RAxML-style lazy SPR: each subtree is pruned and regrafted within radius 5 (3 or 4 for very large inputs), the five best lazy candidates within 5 log-likelihood units are re-scored by exact insertion with three-branch optimization, and the first improving move is kept.
-It runs up to 15 rounds with model re-fits and stops when a round gains less than max(0.5, 2e-6 times the absolute log-likelihood), accepts no moves, or reaches the time budget.
-Output is an unrooted Newick tree.
+- Build Fitch parsimony trees by randomized stepwise addition using informative patterns, or all if none are informative
+- Use GTR with five Brent-fitted DNA exchangeabilities or LG, with four gamma categories and a Brent-fitted shape
+- Optimize branches by safeguarded Newton-Raphson on a precomputed eigenbasis sum table
+- Search lazy SPR at radius 5 (3 or 4 for very large inputs), re-scoring five candidates within 5 log-likelihood units
+- Use single-precision pruning with per-pattern scaling and OpenMP over patterns
+- Output an unrooted Newick tree
 
 ## Design compared with established tools
 
